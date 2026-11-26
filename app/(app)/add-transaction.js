@@ -1,51 +1,93 @@
 import { useState, useEffect } from 'react';
 import { Text, ScrollView, TouchableOpacity, View, StyleSheet, Alert } from 'react-native';
+import { useRouter } from 'expo-router';
 import AppInput from '../../src/components/AppInput.js';
 import AppButton from '../../src/components/AppButton.js';
 import { listCategories } from '../../src/services/categoryService.js';
+import { supabase } from '../../src/services/supabase.js';
 
 export default function AddTransaction() {
+    const router = useRouter();
+    const [descricao, setDescricao] = useState('');
+    const [valor, setValor] = useState('');
     const [tipo, setTipo] = useState('');
     const [categoriaId, setCategoriaId] = useState(null);
     const [categorias, setCategorias] = useState([]);
-    const [data, setData] = useState(new Date().toISOString().slice(0,10))
+    const [data, setData] = useState(new Date().toISOString().slice(0, 10));
+    const [observacao, setObservacao] = useState('');
+    const [saving, setSaving] = useState(false);
 
-    useEffect(() => {(async()=>{
-        const {data, error} = await listCategories();
-        if(error)Alert.alert('Erro',error.message);
-        else setCategorias(data||[]);
-    })();},[]);
+    useEffect(() => {
+        (async () => {
+            const { data, error } = await listCategories();
+            if (error) Alert.alert('Erro', error.message);
+            else setCategorias(data || []);
+        })();
+    }, []);
 
-    const filtered = categorias.filter(x=>x.tipo===tipo)
+    const filtered = categorias.filter(x => x.tipo === tipo);
+
+    async function handleSave() {
+        const valorNumero = parseFloat(String(valor).replace(',', '.'));
+
+        if (!descricao.trim()) return Alert.alert('Atenção', 'Informe a descrição.');
+        if (isNaN(valorNumero) || valorNumero <= 0) return Alert.alert('Atenção', 'Informe um valor válido.');
+        if (!tipo) return Alert.alert('Atenção', 'Escolha o tipo.');
+        if (!categoriaId) return Alert.alert('Atenção', 'Escolha uma categoria.');
+
+        setSaving(true);
+        const { error } = await supabase.from('transacoes').insert({
+            descricao: descricao.trim(),
+            valor: valorNumero,
+            tipo,
+            categoria_id: categoriaId,
+            data: new Date(data).toISOString(),
+        });
+        setSaving(false);
+
+        if (error) {
+            console.log('Erro ao salvar:', error);
+            return Alert.alert('Erro', error.message);
+        }
+
+        Alert.alert('Sucesso', 'Transação salva!');
+        router.back();
+    }
 
     return (
-        <ScrollView contentContainerStyle={styles.container}>
-            <AppInput label="Descrição" />
-            <AppInput label="Valor" />
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+            <AppInput label="Descrição" value={descricao} onChangeText={setDescricao} />
+            <AppInput label="Valor" value={valor} onChangeText={setValor} keyboardType="decimal-pad" />
 
             <Text style={styles.label}>Tipo</Text>
             <View style={styles.row}>
-                {['receita','despesa'].map(x=>
-                <TouchableOpacity key={x} style={[styles.type, x===tipo&&styles.selected]}>
-
-                <Text>{x==='receita'?'Receita':'Despesa'}</Text>    
-                </TouchableOpacity>)}
+                {['receita', 'despesa'].map(x => (
+                    <TouchableOpacity
+                        key={x}
+                        style={[styles.type, x === tipo && styles.selected]}
+                        onPress={() => { setTipo(x); setCategoriaId(null); }}>
+                        <Text>{x === 'receita' ? 'Receita' : 'Despesa'}</Text>
+                    </TouchableOpacity>
+                ))}
             </View>
 
             <Text style={styles.label}>Categoria</Text>
             <View style={styles.categories}>
-                {filtereed.map(x=>
-                <TouchableOpacity key={x.id} 
-                style={[styles.category, x.id===categoriaId&&styles.selected]}>
-
-                <Text>{x.nome}</Text>    
-                </TouchableOpacity>)}
+                {!tipo && <Text>Escolha o tipo primeiro.</Text>}
+                {filtered.map(x => (
+                    <TouchableOpacity
+                        key={x.id}
+                        style={[styles.category, x.id === categoriaId && styles.selected]}
+                        onPress={() => setCategoriaId(x.id)}>
+                        <Text>{x.nome}</Text>
+                    </TouchableOpacity>
+                ))}
             </View>
 
-            <AppInput label="Data" />
-            <AppInput label="Observação" multiline />
+            <AppInput label="Data (AAAA-MM-DD)" value={data} onChangeText={setData} />
+            <AppInput label="Observação" value={observacao} onChangeText={setObservacao} multiline />
 
-            <AppButton title="Salvar transação" />
+            <AppButton title={saving ? 'Salvando...' : 'Salvar transação'} onPress={handleSave} disabled={saving} />
         </ScrollView>
     );
 }

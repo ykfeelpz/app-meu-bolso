@@ -31,7 +31,7 @@ export default function Home() {
                 Últimas transações
             </Text>
 
-            <FloatingButton onPress={()=>router.push('/(app)/add-transaction.js')} />
+            <FloatingButton onPress={()=>router.push('/(app)/add-transaction')} />
 
         </View>
 
